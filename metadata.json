@@ -1,0 +1,6 @@
+{
+  "name": "Smart Financial Literacy and Budget Planner",
+  "description": "A full-stack financial literacy, multi-account ledger, budgeting, savings goal, and cash-flow analytics platform. Small steps today. Stronger finances tomorrow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
