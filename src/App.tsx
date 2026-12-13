@@ -25,15 +25,19 @@ function WorkspaceRouter() {
   const { user, loading } = useAuth();
   const [authScreen, setAuthScreen] = useState<{
     open: boolean;
-    mode: 'login' | 'register' | 'verify';
+    mode: 'login' | 'register' | 'reset' | 'verify';
     token?: string;
   }>(() => {
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search);
       const vt = p.get('verifyToken');
       const rt = p.get('resetToken');
+      const fbMode = p.get('mode');
+      const oobCode = p.get('oobCode');
+      if (fbMode === 'verifyEmail' && oobCode) return { open: true, mode: 'verify', token: oobCode };
+      if (fbMode === 'resetPassword' && oobCode) return { open: true, mode: 'reset', token: oobCode };
       if (vt) return { open: true, mode: 'verify', token: vt };
-      if (rt) return { open: true, mode: 'login', token: rt };
+      if (rt) return { open: true, mode: 'reset', token: rt };
     }
     return { open: false, mode: 'register' };
   });
@@ -56,7 +60,10 @@ function WorkspaceRouter() {
     const loadUnread = async () => {
       try {
         const resp = await authFetch('/api/notifications');
-        if (resp.ok && active) {
+        const isJson = (resp.headers.get('content-type') || '')
+          .toLowerCase()
+          .includes('application/json');
+        if (resp.ok && isJson && active) {
           const d = await resp.json();
           const list: NotificationItem[] = d.notifications || [];
           setUnreadCount(list.filter((n) => !n.isRead).length);

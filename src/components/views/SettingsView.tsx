@@ -4,7 +4,8 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { authFetch } from '../../lib/firebase.ts';
 
 export const SettingsView: React.FC = () => {
-  const { user, preferences, passkeys, currencies, refreshSession } = useAuth();
+  const { user, preferences, passkeys, currencies, refreshSession, savePreferences, changePassword } =
+    useAuth();
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [baseCurrency, setBaseCurrency] = useState(preferences?.baseCurrency || 'INR');
   const [preferredCurrency, setPreferredCurrency] = useState(
@@ -33,20 +34,16 @@ export const SettingsView: React.FC = () => {
     e.preventDefault();
     setMessage('');
     setError('');
-    const resp = await authFetch('/api/preferences', {
-      method: 'PATCH',
-      body: JSON.stringify({
-        displayName,
-        baseCurrency,
-        preferredCurrency,
-        ...notifyPrefs,
-      }),
+    const res = await savePreferences({
+      displayName,
+      baseCurrency,
+      preferredCurrency,
+      ...notifyPrefs,
     });
-    if (resp.ok) {
-      await refreshSession();
+    if (res.ok) {
       setMessage('Profile and preferences saved.');
     } else {
-      setError('Failed to save preferences.');
+      setError(res.error || 'Failed to save preferences.');
     }
   };
 
@@ -54,17 +51,13 @@ export const SettingsView: React.FC = () => {
     e.preventDefault();
     setMessage('');
     setError('');
-    const resp = await authFetch('/api/auth/change-password', {
-      method: 'POST',
-      body: JSON.stringify({ currentPassword, newPassword }),
-    });
-    const d = await resp.json();
-    if (resp.ok) {
+    const res = await changePassword(currentPassword, newPassword);
+    if (res.ok) {
       setCurrentPassword('');
       setNewPassword('');
       setMessage('Password updated successfully.');
     } else {
-      setError(d.error || 'Could not update password.');
+      setError(res.error || 'Could not update password.');
     }
   };
 
@@ -77,6 +70,11 @@ export const SettingsView: React.FC = () => {
         return;
       }
       const optResp = await authFetch('/api/auth/passkey/register-options', { method: 'POST' });
+      const isJson = (optResp.headers.get('content-type') || '').toLowerCase().includes('application/json');
+      if (!isJson) {
+        setError('Passkey enrollment requires the backend server.');
+        return;
+      }
       const opts = await optResp.json();
       if (!optResp.ok) {
         setError(opts.error || 'Could not start passkey enrollment.');

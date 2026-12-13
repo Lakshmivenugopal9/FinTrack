@@ -29,7 +29,7 @@ import {
   CategoryDonutChart,
   IncomeExpenseBarChart,
 } from '../charts/FinanceCharts.tsx';
-import { AnimatedCurrency, TiltCard } from '../ui/MotionPrimitives.tsx';
+import { AnimatedCurrency } from '../ui/MotionPrimitives.tsx';
 
 interface DashboardData {
   currency: string;
@@ -59,12 +59,13 @@ export const DashboardView: React.FC<{
   onNavigate: (route: AppRoute) => void;
   onQuickAdd: (type?: 'income' | 'expense') => void;
 }> = ({ refreshKey, onNavigate, onQuickAdd }) => {
-  const { user, preferences } = useAuth();
+  const { user, preferences, resendVerification, refreshFirebaseEmailStatus } = useAuth();
   const [startDate, setStartDate] = useState(monthStartDateInput());
   const [endDate, setEndDate] = useState(todayDateInput());
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [verificationNotice, setVerificationNotice] = useState('');
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -73,7 +74,10 @@ export const DashboardView: React.FC<{
       const resp = await authFetch(
         `/api/dashboard?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`,
       );
-      if (!resp.ok) {
+      const isJson = (resp.headers.get('content-type') || '').toLowerCase().includes('application/json');
+      if (!isJson) {
+        setData(null);
+      } else if (!resp.ok) {
         const d = await resp.json();
         setError(d.error || 'Could not load dashboard.');
       } else {
@@ -123,16 +127,17 @@ export const DashboardView: React.FC<{
   };
 
   const verifyEmailAction = async () => {
-    const resp = await authFetch('/api/auth/resend-verification', { method: 'POST' });
-    if (resp.ok) {
-      const d = await resp.json();
-      if (d.previewToken) {
-        await authFetch('/api/auth/verify-email', {
-          method: 'POST',
-          body: JSON.stringify({ token: d.previewToken }),
-        });
-        loadDashboard();
-      }
+    setVerificationNotice('');
+    const verifiedNow = await refreshFirebaseEmailStatus();
+    if (verifiedNow) {
+      loadDashboard();
+      return;
+    }
+    const res = await resendVerification();
+    if (res.ok) {
+      setVerificationNotice('Verification link sent to your email. Click it, then refresh.');
+    } else {
+      setVerificationNotice(res.error || 'Unable to send verification email right now.');
     }
   };
 
@@ -142,7 +147,8 @@ export const DashboardView: React.FC<{
       {user && !user.emailVerified && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs sm:text-sm text-amber-900">
-            Verify your email address ({user.email}) to secure account recovery.
+            {verificationNotice ||
+              `Verify your email address (${user.email}) to secure account recovery.`}
           </div>
           <button
             type="button"
@@ -181,68 +187,58 @@ export const DashboardView: React.FC<{
         </div>
       </div>
 
-      {/* Primary KPI Grid */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <TiltCard maxTilt={4} className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Total Available Balance</span>
-            <Wallet className="w-4 h-4 text-[#0F172A]" />
-          </div>
+      {/* Executive Net Liquidity Banner + Crisp KPI Strip */}
+      <div className="bg-[#0B1120] text-white rounded-2xl p-6 sm:p-8 grid lg:grid-cols-12 gap-6 items-center">
+        <div className="lg:col-span-5 space-y-1.5">
+          <p className="text-xs font-medium text-emerald-400">Total Available Liquidity</p>
           <AnimatedCurrency
             value={s.totalAvailableBalance}
             formatter={(v) => formatMoney(v, currency)}
-            className="block font-mono-num text-2xl font-bold text-[#0F172A] mt-2"
+            className="block font-mono-num text-3xl sm:text-4xl font-bold tracking-tight text-white"
           />
-          <p className="text-xs text-slate-500 mt-1">
-            Cash {formatMoney(s.physicalWalletCash, currency, true)} · Banks{' '}
+          <p className="text-xs text-slate-400">
+            Physical Cash {formatMoney(s.physicalWalletCash, currency, true)} · Bank Accounts{' '}
             {formatMoney(s.bankAccountBalances, currency, true)}
           </p>
-        </TiltCard>
+        </div>
 
-        <TiltCard maxTilt={4} className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Period Income</span>
-            <TrendingUp className="w-4 h-4 text-[#10B981]" />
+        <div className="lg:col-span-7 grid sm:grid-cols-3 gap-6 lg:border-l lg:border-white/10 lg:pl-8">
+          <div>
+            <p className="text-xs text-slate-400">Period Income</p>
+            <AnimatedCurrency
+              value={s.totalIncome}
+              formatter={(v) => formatMoney(v, currency)}
+              className="block font-mono-num text-xl font-bold text-emerald-400 mt-1"
+            />
+            <p className="text-[11px] text-slate-400 mt-0.5">Excludes internal transfers</p>
           </div>
-          <AnimatedCurrency
-            value={s.totalIncome}
-            formatter={(v) => formatMoney(v, currency)}
-            className="block font-mono-num text-2xl font-bold text-[#10B981] mt-2"
-          />
-          <p className="text-xs text-slate-500 mt-1">Excludes internal transfers</p>
-        </TiltCard>
 
-        <TiltCard maxTilt={4} className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Period Expenses</span>
-            <Banknote className="w-4 h-4 text-[#4F46E5]" />
+          <div>
+            <p className="text-xs text-slate-400">Period Expenses</p>
+            <AnimatedCurrency
+              value={s.totalExpenses}
+              formatter={(v) => formatMoney(v, currency)}
+              className="block font-mono-num text-xl font-bold text-white mt-1"
+            />
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {data?.expenseByCategory.length || 0} active categories
+            </p>
           </div>
-          <AnimatedCurrency
-            value={s.totalExpenses}
-            formatter={(v) => formatMoney(v, currency)}
-            className="block font-mono-num text-2xl font-bold text-[#0F172A] mt-2"
-          />
-          <p className="text-xs text-slate-500 mt-1">
-            {data?.expenseByCategory.length || 0} active spending categories
-          </p>
-        </TiltCard>
 
-        <TiltCard maxTilt={4} className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>Net Monthly Savings</span>
-            <Building2 className="w-4 h-4 text-[#10B981]" />
+          <div>
+            <p className="text-xs text-slate-400">Net Monthly Savings</p>
+            <AnimatedCurrency
+              value={s.monthlySavings}
+              formatter={(v) => formatMoney(v, currency)}
+              className={`block font-mono-num text-xl font-bold mt-1 ${
+                s.monthlySavings >= 0 ? 'text-emerald-400' : 'text-red-400'
+              }`}
+            />
+            <p className="text-[11px] text-slate-400 mt-0.5 font-mono-num">
+              {s.savingsRatePct}% savings rate
+            </p>
           </div>
-          <AnimatedCurrency
-            value={s.monthlySavings}
-            formatter={(v) => formatMoney(v, currency)}
-            className={`block font-mono-num text-2xl font-bold mt-2 ${
-              s.monthlySavings >= 0 ? 'text-[#10B981]' : 'text-red-600'
-            }`}
-          />
-          <p className="text-xs text-slate-500 mt-1 font-mono-num">
-            {s.savingsRatePct}% savings rate
-          </p>
-        </TiltCard>
+        </div>
       </div>
 
       {/* Empty Workspace Prompt if No Accounts */}

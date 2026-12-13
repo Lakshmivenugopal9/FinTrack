@@ -14,7 +14,7 @@ import { authFetch } from '../../lib/firebase.ts';
 import { formatMoney, formatShortDate } from '../../lib/format.ts';
 import type { AccountItem, TransactionItem } from '../../types/finance.ts';
 import { BalanceAreaChart } from '../charts/FinanceCharts.tsx';
-import { AnimatedCurrency, TiltCard } from '../ui/MotionPrimitives.tsx';
+import { AnimatedCurrency } from '../ui/MotionPrimitives.tsx';
 
 export const AccountsView: React.FC<{ refreshKey: number; onChanged: () => void }> = ({
   refreshKey,
@@ -372,10 +372,9 @@ export const AccountsView: React.FC<{ refreshKey: number; onChanged: () => void 
             const Icon =
               acc.type === 'wallet' ? Wallet : acc.type === 'bank' ? Building2 : CreditCard;
             return (
-              <TiltCard
+              <div
                 key={acc.id}
-                maxTilt={4}
-                className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4 hover:border-slate-300 transition-colors"
+                className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4 hover:border-slate-300 hover:shadow-sm transition-all"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -446,7 +445,7 @@ export const AccountsView: React.FC<{ refreshKey: number; onChanged: () => void 
                     Adjust
                   </button>
                 </div>
-              </TiltCard>
+              </div>
             );
           })}
         </div>

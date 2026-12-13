@@ -2,10 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Fingerprint, KeyRound, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { FinTrackLogo } from '../brand/FinTrackLogo.tsx';
-import { TiltCard } from '../ui/MotionPrimitives.tsx';
 
 interface AuthViewProps {
-  initialMode?: 'login' | 'register' | 'forgot' | 'verify';
+  initialMode?: 'login' | 'register' | 'forgot' | 'reset' | 'verify';
   initialToken?: string;
   onBackToLanding: () => void;
 }
@@ -15,9 +14,17 @@ export const AuthView: React.FC<AuthViewProps> = ({
   initialToken = '',
   onBackToLanding,
 }) => {
-  const { loginWithEmail, registerWithEmail, loginWithGooglePopup, loginWithPasskey } = useAuth();
+  const {
+    loginWithEmail,
+    registerWithEmail,
+    loginWithGooglePopup,
+    loginWithPasskey,
+    forgotPassword,
+    confirmPasswordResetCode,
+    verifyEmailCode,
+  } = useAuth();
   const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset' | 'verify'>(
-    initialMode === 'verify' ? 'verify' : initialMode,
+    initialMode,
   );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,7 +44,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
     const params = new URLSearchParams(window.location.search);
     const vt = params.get('verifyToken');
     const rt = params.get('resetToken');
-    if (vt) {
+    const fbMode = params.get('mode');
+    const oobCode = params.get('oobCode');
+
+    if (fbMode === 'verifyEmail' && oobCode) {
+      setTokenInput(oobCode);
+      setMode('verify');
+    } else if (fbMode === 'resetPassword' && oobCode) {
+      setTokenInput(oobCode);
+      setMode('reset');
+    } else if (vt) {
       setTokenInput(vt);
       setMode('verify');
     } else if (rt) {
@@ -101,27 +117,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setError('');
     setInfoMessage('');
     setSubmitting(true);
-    try {
-      const resp = await fetch('/api/auth/forgot-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setError(data.error || 'Request failed.');
-      } else {
-        setInfoMessage(data.message || 'Reset instructions prepared.');
-        if (data.previewToken) {
-          setPreviewToken(data.previewToken);
-          setTokenInput(data.previewToken);
-        }
-        setMode('reset');
-      }
-    } catch {
-      setError('Network error requesting password reset.');
-    } finally {
-      setSubmitting(false);
+    const res = await forgotPassword(email);
+    setSubmitting(false);
+    if (!res.ok) {
+      setError(res.error || 'Request failed.');
+    } else {
+      setInfoMessage('Password reset email sent. Check your inbox and follow the link to choose a new password.');
     }
   };
 
@@ -130,24 +131,14 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setError('');
     setInfoMessage('');
     setSubmitting(true);
-    try {
-      const resp = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: tokenInput, newPassword }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setError(data.error || 'Password reset failed.');
-      } else {
-        setInfoMessage(data.message || 'Password updated. You can now sign in.');
-        setPreviewToken('');
-        setMode('login');
-      }
-    } catch {
-      setError('Network error resetting password.');
-    } finally {
-      setSubmitting(false);
+    const res = await confirmPasswordResetCode(tokenInput, newPassword);
+    setSubmitting(false);
+    if (!res.ok) {
+      setError(res.error || 'Password reset failed.');
+    } else {
+      setInfoMessage('Password updated. You can now sign in.');
+      setPreviewToken('');
+      setMode('login');
     }
   };
 
@@ -156,41 +147,76 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setError('');
     setInfoMessage('');
     setSubmitting(true);
-    try {
-      const resp = await fetch('/api/auth/verify-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: tokenInput }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setError(data.error || 'Verification failed.');
-      } else {
-        setInfoMessage('Email verified successfully. Sign in to access your workspace.');
-        setMode('login');
-      }
-    } catch {
-      setError('Network error verifying email.');
-    } finally {
-      setSubmitting(false);
+    const res = await verifyEmailCode(tokenInput);
+    setSubmitting(false);
+    if (!res.ok) {
+      setError(res.error || 'Verification failed.');
+    } else {
+      setInfoMessage('Email verified successfully. Sign in to access your workspace.');
+      setMode('login');
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between px-4 py-8">
-      <div className="max-w-md w-full mx-auto">
-        <button
-          onClick={onBackToLanding}
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-[#0F172A] mb-6 cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to overview</span>
-        </button>
+    <div className="min-h-screen bg-[#FAFAFA] grid lg:grid-cols-12">
+      {/* Left Obsidian Showcase Panel */}
+      <aside className="hidden lg:flex lg:col-span-5 bg-[#0B1120] text-white p-12 flex-col justify-between">
+        <div>
+          <button
+            onClick={onBackToLanding}
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer mb-10"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to overview</span>
+          </button>
+          <FinTrackLogo size="lg" tone="light" />
+          <p className="text-sm font-medium text-emerald-400 mt-6">
+            Small steps today. Stronger finances tomorrow.
+          </p>
+          <h2 className="font-display text-3xl font-bold tracking-tight mt-3 leading-snug text-balance">
+            Your cash wallets, bank accounts, budgets, and goals—in one honest ledger.
+          </h2>
+        </div>
 
-        <TiltCard maxTilt={2.2} sheenOpacity={0.05} className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
-          <div>
-            <FinTrackLogo size="sm" />
-            <h1 className="font-display text-2xl font-bold text-[#0F172A] mt-3">
+        <div className="divide-y divide-white/10 border-t border-white/10 text-sm">
+          <div className="py-4">
+            <p className="font-semibold text-white">Atomic Accounting</p>
+            <p className="text-xs text-slate-400 mt-1">
+              Transfers and goal contributions never inflate your expense reports.
+            </p>
+          </div>
+          <div className="py-4">
+            <p className="font-semibold text-white">Multi-Currency Ready</p>
+            <p className="text-xs text-slate-400 mt-1">
+              INR default with 9 global currencies and transparent balance reconciliation.
+            </p>
+          </div>
+          <div className="pt-4">
+            <p className="font-semibold text-white">Private by Architecture</p>
+            <p className="text-xs text-slate-400 mt-1">
+              Salted scrypt hashing, verified Google OAuth, and optional WebAuthn passkeys.
+            </p>
+          </div>
+        </div>
+      </aside>
+
+      {/* Right Auth Form Column */}
+      <div className="lg:col-span-7 flex flex-col justify-center px-6 py-10 sm:px-12">
+        <div className="max-w-md w-full mx-auto">
+          <button
+            onClick={onBackToLanding}
+            className="lg:hidden inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-[#0B1120] mb-6 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to overview</span>
+          </button>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
+            <div>
+              <div className="lg:hidden mb-3">
+                <FinTrackLogo size="sm" />
+              </div>
+              <h1 className="font-display text-2xl font-bold text-[#0B1120]">
               {mode === 'login' && 'Sign in to your workspace'}
               {mode === 'register' && 'Create your financial account'}
               {mode === 'forgot' && 'Reset your password'}
@@ -545,8 +571,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
               <KeyRound className="w-3.5 h-3.5" />
               <span>Have a verification token?</span>
             </button>
+            </div>
           </div>
-        </TiltCard>
+        </div>
       </div>
 
       {legalModal && (

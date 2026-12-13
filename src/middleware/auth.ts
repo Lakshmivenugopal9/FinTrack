@@ -77,7 +77,7 @@ export const requireAuth = async (
       }
     }
 
-    // 2. Check Firebase ID token (Google OAuth)
+    // 2. Check Firebase ID token (Google OAuth or Firebase Email/Password)
     if (bearerToken && !bearerToken.startsWith('slfp.v1.')) {
       const decoded = await adminAuth.verifyIdToken(bearerToken);
       const email = decoded.email ?? '';
@@ -85,7 +85,12 @@ export const requireAuth = async (
         res.status(401).json({ error: 'Unauthorized: Account email is required' });
         return;
       }
-      const user = await upsertGoogleUser(decoded.uid, email, decoded.name ?? '');
+      const signInProvider = decoded.firebase?.sign_in_provider;
+      const authProvider = signInProvider === 'password' ? 'password' : 'google';
+      const user = await upsertGoogleUser(decoded.uid, email, decoded.name ?? '', {
+        authProvider,
+        emailVerified: Boolean(decoded.email_verified),
+      });
       req.authUser = {
         id: user.id,
         uid: user.uid,

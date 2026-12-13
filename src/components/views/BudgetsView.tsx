@@ -5,7 +5,6 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { authFetch } from '../../lib/firebase.ts';
 import { formatMoney, formatShortDate, monthStartDateInput, todayDateInput } from '../../lib/format.ts';
 import type { BudgetItem, CategoryItem } from '../../types/finance.ts';
-import { TiltCard } from '../ui/MotionPrimitives.tsx';
 
 function monthEndDateInput(): string {
   const now = new Date();
@@ -145,7 +144,7 @@ export const BudgetsView: React.FC<{ refreshKey: number; onChanged: () => void }
       ) : (
         <div className="grid md:grid-cols-2 gap-5">
           {budgets.map((b) => (
-            <TiltCard key={b.id} maxTilt={3.5} className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div key={b.id} className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 hover:border-slate-300 transition-colors">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs text-slate-500 capitalize">
@@ -224,7 +223,7 @@ export const BudgetsView: React.FC<{ refreshKey: number; onChanged: () => void }
                   ? `Categories: ${b.categories.map((c) => c.name).join(' · ')}`
                   : 'Scope: All expense categories'}
               </div>
-            </TiltCard>
+            </div>
           ))}
         </div>
       )}

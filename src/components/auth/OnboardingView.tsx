@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Fingerprint, Shield, Wallet } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
-import { authFetch } from '../../lib/firebase.ts';
 import { FinTrackLogo } from '../brand/FinTrackLogo.tsx';
-import { TiltCard } from '../ui/MotionPrimitives.tsx';
 
 export const OnboardingView: React.FC = () => {
-  const { user, currencies, refreshSession } = useAuth();
+  const { user, currencies, completeOnboarding } = useAuth();
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [baseCurrency, setBaseCurrency] = useState('INR');
   const [preferredCurrency, setPreferredCurrency] = useState('INR');
@@ -35,51 +33,40 @@ export const OnboardingView: React.FC = () => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
-    try {
-      const resp = await authFetch('/api/auth/onboarding', {
-        method: 'POST',
-        body: JSON.stringify({
-          displayName: displayName.trim() || user?.email?.split('@')[0] || 'User',
-          baseCurrency,
-          preferredCurrency,
-          biometricLockEnabled,
-          notifications: {
-            notifyLowBalance,
-            notifyHighBalance: true,
-            notifyBudgetNear: true,
-            notifyBudgetExceeded,
-            notifyUpcomingPayments,
-            notifyRecurring: true,
-            notifySavingsMilestones: true,
-            notifySummaries: true,
-          },
-          initialAccount: createStarterAccount
-            ? {
-                name: accountName.trim() || 'Cash Wallet',
-                type: accountType,
-                currency: baseCurrency,
-                initialBalance: Number(initialBalance) || 0,
-              }
-            : undefined,
-        }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setError(data.error || 'Could not complete initial setup.');
-      } else {
-        await refreshSession();
-      }
-    } catch {
-      setError('Network error saving preferences.');
-    } finally {
-      setSubmitting(false);
+    const res = await completeOnboarding({
+      displayName: displayName.trim() || user?.email?.split('@')[0] || 'User',
+      baseCurrency,
+      preferredCurrency,
+      biometricLockEnabled,
+      notifications: {
+        notifyLowBalance,
+        notifyHighBalance: true,
+        notifyBudgetNear: true,
+        notifyBudgetExceeded,
+        notifyUpcomingPayments,
+        notifyRecurring: true,
+        notifySavingsMilestones: true,
+        notifySummaries: true,
+      },
+      initialAccount: createStarterAccount
+        ? {
+            name: accountName.trim() || 'Cash Wallet',
+            type: accountType,
+            currency: baseCurrency,
+            initialBalance: Number(initialBalance) || 0,
+          }
+        : undefined,
+    });
+    setSubmitting(false);
+    if (!res.ok) {
+      setError(res.error || 'Could not complete initial setup.');
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] py-12 px-4">
+    <div className="min-h-screen bg-[#FAFAFA] py-12 px-4">
       <div className="max-w-2xl mx-auto">
-        <TiltCard maxTilt={2} sheenOpacity={0.04} className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-10 space-y-8">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-10 space-y-8">
           <div>
             <div className="flex items-center justify-between gap-4">
               <FinTrackLogo size="sm" />
@@ -271,7 +258,7 @@ export const OnboardingView: React.FC = () => {
             </button>
           </div>
         </form>
-        </TiltCard>
+        </div>
       </div>
     </div>
   );

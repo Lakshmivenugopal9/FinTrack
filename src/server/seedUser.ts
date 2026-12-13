@@ -92,16 +92,23 @@ export async function ensureUserBootstrap(userId: number): Promise<void> {
   }
 }
 
-export async function upsertGoogleUser(uid: string, email: string, displayName: string) {
+export async function upsertGoogleUser(
+  uid: string,
+  email: string,
+  displayName: string,
+  options?: { authProvider?: string; emailVerified?: boolean },
+) {
+  const provider = options?.authProvider || 'google';
+  const emailVerified = options?.emailVerified ?? provider === 'google';
   try {
     const existingByEmail = await db.select().from(users).where(eq(users.email, email));
     if (existingByEmail.length > 0 && existingByEmail[0].uid !== uid) {
-      // Link Firebase Google login to existing email account
+      // Link Firebase login to existing email account
       const updated = await db
         .update(users)
         .set({
           uid,
-          emailVerified: true,
+          emailVerified: existingByEmail[0].emailVerified || emailVerified,
           displayName: existingByEmail[0].displayName || displayName || email.split('@')[0],
           updatedAt: new Date(),
         })
@@ -116,8 +123,8 @@ export async function upsertGoogleUser(uid: string, email: string, displayName: 
       .values({
         uid,
         email,
-        authProvider: 'google',
-        emailVerified: true,
+        authProvider: provider,
+        emailVerified,
         displayName: displayName || email.split('@')[0],
         termsAcceptedAt: new Date(),
         privacyAcceptedAt: new Date(),
@@ -126,7 +133,7 @@ export async function upsertGoogleUser(uid: string, email: string, displayName: 
         target: users.uid,
         set: {
           email,
-          emailVerified: true,
+          emailVerified,
           updatedAt: new Date(),
         },
       })

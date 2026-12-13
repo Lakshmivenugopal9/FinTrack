@@ -5,7 +5,6 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { authFetch } from '../../lib/firebase.ts';
 import { formatMoney, formatShortDate, todayDateInput } from '../../lib/format.ts';
 import type { AccountItem, SavingsGoalItem } from '../../types/finance.ts';
-import { TiltCard } from '../ui/MotionPrimitives.tsx';
 
 export const SavingsGoalsView: React.FC<{ refreshKey: number; onChanged: () => void }> = ({
   refreshKey,
@@ -166,10 +165,9 @@ export const SavingsGoalsView: React.FC<{ refreshKey: number; onChanged: () => v
               <h3 className="font-display text-sm font-semibold text-slate-500">Active Goals</h3>
               <div className="grid md:grid-cols-2 gap-5">
                 {activeGoals.map((g) => (
-                  <TiltCard
+                  <div
                     key={g.id}
-                    maxTilt={3.5}
-                    className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+                    className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 hover:border-slate-300 transition-colors"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -226,7 +224,7 @@ export const SavingsGoalsView: React.FC<{ refreshKey: number; onChanged: () => v
                         Add Contribution
                       </button>
                     </div>
-                  </TiltCard>
+                  </div>
                 ))}
               </div>
             </div>
